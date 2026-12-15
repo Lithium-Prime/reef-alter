@@ -1717,6 +1717,8 @@ fn container_info_from_dto(v: ContainerInfoDto) -> ContainerInfo {
         names: v.names,
         ports: v.ports,
         state: container_state_from_dto(v.state),
+        compose_project: v.compose_project,
+        compose_service: v.compose_service,
     }
 }
 

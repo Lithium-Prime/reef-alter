@@ -46,6 +46,8 @@ pub struct ContainerInfo {
     pub names: String,
     pub ports: String,
     pub state: ContainerState,
+    pub compose_project: Option<String>,
+    pub compose_service: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

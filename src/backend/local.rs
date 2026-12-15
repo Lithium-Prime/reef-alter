@@ -1349,14 +1349,24 @@ fn truncate_to_chars(text: &str, max_chars: usize) -> Cow<'_, str> {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct ContainerPsRow {
+    #[serde(rename = "ID", alias = "Id")]
     id: String,
+    #[serde(default)]
     image: String,
+    #[serde(default)]
     command: String,
+    #[serde(default)]
     created_at: String,
+    #[serde(default)]
     status: String,
+    #[serde(default)]
     names: String,
+    #[serde(default)]
     ports: String,
+    #[serde(default)]
     state: String,
+    #[serde(default)]
+    labels: serde_json::Value,
 }
 
 fn container_runtime() -> Result<&'static str, BackendError> {
@@ -1384,10 +1394,15 @@ fn list_containers_local() -> Result<Vec<ContainerInfo>, BackendError> {
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
+    parse_container_ps_lines(&stdout, runtime)
+}
+
+fn parse_container_ps_lines(stdout: &str, runtime: &str) -> Result<Vec<ContainerInfo>, BackendError> {
     let mut containers = Vec::new();
     for line in stdout.lines().map(str::trim).filter(|line| !line.is_empty()) {
         let row: ContainerPsRow = serde_json::from_str(line)
             .map_err(|e| BackendError::Protocol(format!("decode {runtime} ps row: {e}")))?;
+        let (compose_project, compose_service) = extract_compose_labels(&row.labels);
         containers.push(ContainerInfo {
             id: row.id,
             image: row.image,
@@ -1397,9 +1412,40 @@ fn list_containers_local() -> Result<Vec<ContainerInfo>, BackendError> {
             names: row.names,
             ports: row.ports,
             state: ContainerState::from_docker_state(&row.state),
+            compose_project,
+            compose_service,
         });
     }
     Ok(containers)
+}
+
+fn extract_compose_labels(labels: &serde_json::Value) -> (Option<String>, Option<String>) {
+    const PROJECT_KEY: &str = "com.docker.compose.project";
+    const SERVICE_KEY: &str = "com.docker.compose.service";
+    match labels {
+        serde_json::Value::String(raw) => (
+            label_value_from_csv(raw, PROJECT_KEY),
+            label_value_from_csv(raw, SERVICE_KEY),
+        ),
+        serde_json::Value::Object(map) => (
+            map.get(PROJECT_KEY)
+                .and_then(serde_json::Value::as_str)
+                .filter(|v| !v.is_empty())
+                .map(str::to_string),
+            map.get(SERVICE_KEY)
+                .and_then(serde_json::Value::as_str)
+                .filter(|v| !v.is_empty())
+                .map(str::to_string),
+        ),
+        _ => (None, None),
+    }
+}
+
+fn label_value_from_csv(labels: &str, key: &str) -> Option<String> {
+    labels.split(',').find_map(|label| {
+        let (label_key, value) = label.split_once('=')?;
+        (label_key.trim() == key && !value.is_empty()).then(|| value.to_string())
+    })
 }
 
 fn container_action_local(id: &str, action: ContainerAction) -> Result<(), BackendError> {
@@ -1443,4 +1489,35 @@ fn clip_range(range: std::ops::Range<usize>, max_end: usize) -> Option<std::ops:
     }
     let end = range.end.min(max_end);
     Some(range.start..end)
+}
+
+#[cfg(test)]
+mod container_ps_tests {
+    use super::*;
+
+    #[test]
+    fn parses_docker_csv_compose_labels() {
+        let json = r#"{"ID":"abc123","Image":"reef:dev","Command":"sleep","CreatedAt":"2026-07-01","Status":"Up 2m","Names":"reef-web","Ports":"3000/tcp","State":"running","Labels":"com.docker.compose.project=reef,com.docker.compose.service=web"}"#;
+        let rows = parse_container_ps_lines(json, "docker").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].compose_project.as_deref(), Some("reef"));
+        assert_eq!(rows[0].compose_service.as_deref(), Some("web"));
+        assert_eq!(rows[0].state, ContainerState::Running);
+    }
+
+    #[test]
+    fn parses_podman_object_compose_labels_and_missing_labels() {
+        let json = concat!(
+            r#"{"ID":"def456","Image":"postgres:16","Command":"postgres","CreatedAt":"2026-07-01","Status":"Up","Names":"reef-db","Ports":"","State":"running","Labels":{"com.docker.compose.project":"reef","com.docker.compose.service":"db"}}"#,
+            "\n",
+            r#"{"ID":"ghi789","Image":"alpine","Command":"sh","CreatedAt":"2026-07-01","Status":"Exited","Names":"standalone","Ports":"","State":"exited"}"#
+        );
+        let rows = parse_container_ps_lines(json, "podman").unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].compose_project.as_deref(), Some("reef"));
+        assert_eq!(rows[0].compose_service.as_deref(), Some("db"));
+        assert_eq!(rows[1].compose_project, None);
+        assert_eq!(rows[1].compose_service, None);
+        assert_eq!(rows[1].state, ContainerState::Exited);
+    }
 }

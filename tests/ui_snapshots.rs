@@ -246,16 +246,16 @@ fn branch_selector_renders_as_dropdown() {
     app.refresh_status();
     wait_for_git_status(&mut app);
 
-    let closed = render_app(&mut app, 80, 20);
+    let closed = render_app(&mut app, 100, 20);
     assert!(closed.contains("Branch: master ▾"));
     assert!(!closed.lines().any(|line| line.contains("› feature")));
 
     app.git_status.branch_dropdown_open = true;
-    let open = render_app(&mut app, 80, 20);
+    let open = render_app(&mut app, 100, 20);
     assert!(open.contains("Branch: master ▴"));
     assert!(
         open.lines()
-            .any(|line| line.contains("› ") && line.contains("feature"))
+            .any(|line| line.contains("› ") && line.contains("feature") && line.contains("Merge"))
     );
 }
 

@@ -2,6 +2,7 @@ use crate::backend::{
     Backend, ContainerAction, ContainerInfo, LocalBackend, RepoDiscoverOpts, WorkspaceRepoMeta,
     normalize_repo_root_rel,
 };
+use crate::devcontainer::DevContainerState;
 use crate::file_tree::{FileTree, PreviewBody, PreviewContent};
 use crate::git::graph::GraphRow;
 use crate::git::{
@@ -873,6 +874,8 @@ pub struct App {
     pub merge_rx: Option<mpsc::Receiver<(String, Result<(), String>)>>,
     pub containers: ContainersState,
     pub containers_load: AsyncState,
+    pub devcontainer: DevContainerState,
+    pub devcontainer_load: AsyncState,
     pub container_action_in_flight: bool,
     pub container_action_rx: Option<mpsc::Receiver<(String, ContainerAction, Result<(), String>)>>,
 
@@ -1269,6 +1272,13 @@ impl App {
             merge_rx: None,
             containers: ContainersState::default(),
             containers_load: AsyncState {
+                generation: 0,
+                loading: false,
+                stale: true,
+                error: None,
+            },
+            devcontainer: DevContainerState::default(),
+            devcontainer_load: AsyncState {
                 generation: 0,
                 loading: false,
                 stale: true,
@@ -4494,6 +4504,12 @@ impl App {
             .refresh_containers(generation, Arc::clone(&self.backend));
     }
 
+    pub fn refresh_devcontainer(&mut self) {
+        let generation = self.devcontainer_load.begin();
+        self.tasks
+            .discover_devcontainer(generation, Arc::clone(&self.backend));
+    }
+
     pub fn select_container(&mut self, idx: usize) {
         if self.containers.containers.is_empty() {
             self.containers.selected_idx = 0;
@@ -5121,6 +5137,19 @@ impl App {
                     self.containers_load.complete_err(generation, error);
                 }
             },
+            WorkerResult::DevContainer { generation, result } => match result {
+                Ok(config) => {
+                    if self.devcontainer_load.complete_ok(generation) {
+                        self.devcontainer.config = config;
+                        self.devcontainer.checked = true;
+                    }
+                }
+                Err(error) => {
+                    if self.devcontainer_load.complete_err(generation, error) {
+                        self.devcontainer.checked = true;
+                    }
+                }
+            },
             WorkerResult::StashDetail { generation, result } => match result {
                 Ok(detail) => {
                     if self.stash_detail_load.complete_ok(generation) {
@@ -5500,7 +5529,10 @@ impl App {
         match tab {
             Tab::Git => self.git_status_load.mark_stale(),
             Tab::Graph => self.graph_load.mark_stale(),
-            Tab::Containers => self.containers_load.mark_stale(),
+            Tab::Containers => {
+                self.containers_load.mark_stale();
+                self.devcontainer_load.mark_stale();
+            }
             Tab::Files => {
                 if self.file_tree.entries.is_empty() {
                     self.file_tree_load.mark_stale();
@@ -5539,7 +5571,8 @@ impl App {
             Tab::Graph => from_state("graph", &self.graph_load)
                 .or_else(|| from_state("commit", &self.commit_detail_load))
                 .or_else(|| from_state("commit diff", &self.commit_file_diff_load)),
-            Tab::Containers => from_state("containers", &self.containers_load),
+            Tab::Containers => from_state("containers", &self.containers_load)
+                .or_else(|| from_state("dev container", &self.devcontainer_load)),
             // Search activity is surfaced in the tab's own footer (`N / M ·
             // scanning…`), not in the global status bar.
             Tab::Search => {
@@ -6096,6 +6129,11 @@ impl App {
             Tab::Containers => {
                 if self.containers_load.should_request() {
                     self.refresh_containers();
+                }
+                if self.devcontainer_load.should_request()
+                    || (!self.devcontainer.checked && !self.devcontainer_load.loading)
+                {
+                    self.refresh_devcontainer();
                 }
             }
         }

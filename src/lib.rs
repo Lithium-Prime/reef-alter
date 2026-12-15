@@ -6,6 +6,7 @@ pub mod agent_deploy;
 pub mod app;
 pub mod backend;
 pub mod clipboard;
+pub mod devcontainer;
 pub mod editor;
 pub mod file_clipboard;
 pub mod file_selection;

@@ -84,7 +84,8 @@ pub const MAX_FRAME_SIZE: u32 = 16 * 1024 * 1024;
 /// - v20: adds repo-scoped stash operations.
 /// - v21: adds repo-scoped branch merge.
 /// - v22: adds container listing and start/stop/restart actions.
-pub const PROTOCOL_VERSION: u32 = 22;
+/// - v23: adds Docker Compose project/service metadata to container info.
+pub const PROTOCOL_VERSION: u32 = 23;
 
 /// Encode a single envelope-level value to `writer` using the
 /// length-prefixed framing. The caller is expected to flush.
@@ -769,6 +770,10 @@ pub struct ContainerInfoDto {
     pub names: String,
     pub ports: String,
     pub state: ContainerStateDto,
+    #[serde(default)]
+    pub compose_project: Option<String>,
+    #[serde(default)]
+    pub compose_service: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

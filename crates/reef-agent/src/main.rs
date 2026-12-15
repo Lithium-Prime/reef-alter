@@ -1058,6 +1058,8 @@ fn container_info_to_dto(c: reef::backend::ContainerInfo) -> ContainerInfoDto {
         names: c.names,
         ports: c.ports,
         state: container_state_to_dto(c.state),
+        compose_project: c.compose_project,
+        compose_service: c.compose_service,
     }
 }
 

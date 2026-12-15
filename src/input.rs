@@ -525,6 +525,8 @@ fn handle_key_containers(key: KeyEvent, app: &mut App) {
         }
         KeyCode::Char('r') => {
             app.containers_load.mark_stale();
+            app.devcontainer.checked = false;
+            app.devcontainer_load.mark_stale();
         }
         KeyCode::Char('s') => app.run_container_action(crate::backend::ContainerAction::Start),
         KeyCode::Char('x') => app.run_container_action(crate::backend::ContainerAction::Stop),

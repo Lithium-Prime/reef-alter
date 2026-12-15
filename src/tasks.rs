@@ -6,6 +6,7 @@
 
 use crate::app::{CommitFileDiff, DiffHighlighted, HighlightedDiff};
 use crate::backend::{Backend, ContainerInfo, RepoDiscoverOpts, RepoDiscoverResponse};
+use crate::devcontainer::{DevContainerConfig, discover_devcontainer_config};
 use crate::file_tree::{PreviewContent, TreeEntry};
 use crate::git::graph::GraphRow;
 use crate::git::{CommitDetail, DiffContent, FileEntry, RefLabel, StashDetail, StashEntry};
@@ -116,6 +117,10 @@ pub enum WorkerResult {
     FileTree {
         generation: u64,
         result: Result<FileTreePayload, String>,
+    },
+    DevContainer {
+        generation: u64,
+        result: Result<Option<DevContainerConfig>, String>,
     },
     Preview {
         generation: u64,
@@ -346,6 +351,10 @@ enum FilesTask {
         backend: Arc<dyn Backend>,
         rel_path: PathBuf,
         dark: bool,
+    },
+    DiscoverDevContainer {
+        generation: u64,
+        backend: Arc<dyn Backend>,
     },
     /// Warm the preview cache for a neighbor of the currently-selected
     /// file. Same decode path as `LoadPreview`, but the result is
@@ -668,6 +677,13 @@ impl TaskCoordinator {
             backend,
             rel_path,
             dark,
+        });
+    }
+
+    pub fn discover_devcontainer(&self, generation: u64, backend: Arc<dyn Backend>) {
+        let _ = self.files_tx.send(FilesTask::DiscoverDevContainer {
+            generation,
+            backend,
         });
     }
 
@@ -1052,6 +1068,13 @@ fn spawn_files_worker(result_tx: mpsc::Sender<WorkerResult>) -> mpsc::Sender<Fil
                     } => {
                         let result = Ok(backend.load_preview(&rel_path, dark, wants_decoded_image));
                         let _ = result_tx.send(WorkerResult::Preview { generation, result });
+                    }
+                    FilesTask::DiscoverDevContainer {
+                        generation,
+                        backend,
+                    } => {
+                        let result = discover_devcontainer_config(backend.as_ref());
+                        let _ = result_tx.send(WorkerResult::DevContainer { generation, result });
                     }
                     FilesTask::CopyFiles {
                         generation,

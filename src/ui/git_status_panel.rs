@@ -1558,24 +1558,27 @@ fn push_branch_selector(rows: &mut Vec<Row>, app: &App, max_path: usize, theme: 
             ])
             .on_click("git.openBranchCreate", Value::Null),
         );
+        let item_width = branch_row_width.saturating_sub(branch_prefix_width);
         for (idx, branch) in branches.into_iter().enumerate() {
             let branch_bg = (focused && selected_idx == idx + 1).then_some(theme.selection_bg);
             let can_merge = !app.merge_in_flight && branch != app.branch_name;
             let merge_label = crate::i18n::branch_merge_menu_item();
             let merge_width = if can_merge {
-                merge_label.width().saturating_add(4)
+                merge_label.width().saturating_add(2)
             } else {
                 0
             };
             let mut label = branch.clone();
             truncate_in_place(
                 &mut label,
-                max_path.saturating_sub(2 + merge_width).max(1),
+                item_width
+                    .saturating_sub(2 + merge_width + usize::from(can_merge))
+                    .max(1),
             );
             let label_width = label.width();
-            let padding = max_path
+            let padding = item_width
                 .saturating_sub(2 + merge_width + label_width)
-                .max(1);
+                .max(usize::from(can_merge));
             let mut spans = vec![
                 RowSpan::styled(
                     " ".repeat(branch_prefix_width),
@@ -1594,10 +1597,14 @@ fn push_branch_selector(rows: &mut Vec<Row>, app: &App, max_path: usize, theme: 
                         branch_bg,
                     ),
                 ),
-                RowSpan::styled(" ".repeat(padding), apply_bg(Style::default(), branch_bg)),
             ];
+            if padding > 0 {
+                spans.push(RowSpan::styled(
+                    " ".repeat(padding),
+                    apply_bg(Style::default(), branch_bg),
+                ));
+            }
             if can_merge {
-                spans.push(RowSpan::styled(" ", apply_bg(Style::default(), branch_bg)));
                 spans.push(RowSpan {
                     text: format!(" {merge_label} "),
                     style: apply_bg(
@@ -1612,7 +1619,6 @@ fn push_branch_selector(rows: &mut Vec<Row>, app: &App, max_path: usize, theme: 
                     )),
                     dbl: None,
                 });
-                spans.push(RowSpan::styled(" ", apply_bg(Style::default(), branch_bg)));
             }
             rows.push(
                 Row::new(spans)
