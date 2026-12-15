@@ -4,22 +4,22 @@ assertion_line: 126
 expression: output
 ---
  reef  [TMPDIR]  ⎇ master
- 📁  Files │ 🔎  Search │ ⎇ Git │ ⑂ Graph        ⊟  1:Files 2:Search 3:Git 4:Graph
- Repository            │
- * .                   │
+ 📁  Files │ 🔎  Search │ ⎇ Git │ ⑂ Graph │ ▣ Containers  ⊟  1:Files 2:Search 3:Gi
+ Repository: Workspa… ▾│
                        │
- Branch: master        │
+ Branch: master ▾      │
                        │
   ┌ Message (commit sta│
   │                    │
   └                    │
-    ✓ Commit   (Ctrl+En│                 Select a file to view diff
+    ✓ Commit    ↑ Publi│
+                       │                 Select a file to view diff
+ Stashes: 0 ▾          │
                        │
  View: list            │
                        │
- ⌄ Changes  2 Stage all│
+ Changes: 2 ▴ Stage all│
    new.txt +1 U ↗ + ↺  │
    ...t +1 -1 M ↗ + ↺  │
                        │
-                       │
-                  q:quit Tab:switch s:stage u:unstage r:refresh h:help  [Files]
+                                    q:quit Tab:switch r:refresh h:help  [Files]
